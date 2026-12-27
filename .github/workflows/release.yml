@@ -119,7 +119,16 @@ jobs:
           name=forge-$TAG-linux-x86_64-gnu
           test "$(sha256sum "$name.tar.gz")" = "$CHECKSUM"
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bubblewrap python3-brotli
+          sudo apt-get install -y --no-install-recommends apparmor bubblewrap python3-brotli
+          if [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null) == 1 ]]; then
+            sudo apparmor_parser -r <<'EOF'
+          abi <abi/4.0>,
+          profile forge-ci-bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          EOF
+          fi
+          bwrap --unshare-user --unshare-pid --unshare-net --ro-bind / / -- /usr/bin/true
           tar -xzf "$name.tar.gz"
           cd "$name"
           FORGE_BROWSER_SERVER=target/release/forge /usr/bin/python3 -B scripts/process_test.py

@@ -33,7 +33,16 @@ jobs:
       - name: Prepare the sandbox and Rust
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bubblewrap
+          sudo apt-get install -y --no-install-recommends apparmor bubblewrap
+          if [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null) == 1 ]]; then
+            sudo apparmor_parser -r <<'EOF'
+          abi <abi/4.0>,
+          profile forge-ci-bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          EOF
+          fi
+          bwrap --unshare-user --unshare-pid --unshare-net --ro-bind / / -- /usr/bin/true
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
             --component clippy,rustfmt --target wasm32-unknown-unknown
       - name: Check formatting and lint Linux and WebAssembly
