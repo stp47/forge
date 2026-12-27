@@ -1,0 +1,64 @@
+[package]
+name = "forge-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+forge-protocol = { path = "../protocol" }
+wasm-bindgen.workspace = true
+wasm-bindgen-futures = "0.4.77"
+js-sys = "0.3.104"
+web-sys = { version = "0.3.104", features = [
+  "Window",
+  "Crypto",
+  "Document",
+  "DocumentFragment",
+  "Range",
+  "ResizeObserver",
+  "VisualViewport",
+  "FocusOptions",
+  "MediaQueryList",
+  "Element",
+  "HtmlElement",
+  "CssStyleDeclaration",
+  "HtmlInputElement",
+  "File",
+  "FileList",
+  "Blob",
+  "HtmlTextAreaElement",
+  "HtmlButtonElement",
+  "Node",
+  "NodeList",
+  "HtmlCollection",
+  "Text",
+  "DomTokenList",
+  "DomRect",
+  "Event",
+  "EventTarget",
+  "KeyboardEvent",
+  "AbortController",
+  "AbortSignal",
+  "Headers",
+  "Request",
+  "RequestInit",
+  "RequestCache",
+  "RequestCredentials",
+  "Response",
+  "ReadableStream",
+  "ReadableStreamDefaultReader",
+  "ReadableStreamReadResult",
+  "Selection",
+  "Navigator",
+  "Storage",
+  "PageTransitionEvent",
+] }
+serde.workspace = true
+serde_json.workspace = true
+memchr.workspace = true
+futures-util.workspace = true
+pulldown-cmark = { version = "0.13.4", default-features = false, features = ["html"] }
+pulldown-latex = { path = "../../vendor/pulldown-latex", default-features = false }

@@ -1,0 +1,155 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}
+
+jobs:
+  check:
+    if: github.event.deleted != true
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    if: github.event.deleted != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    container: rust:1.100.1-bookworm@sha256:0a933300da219c824fb1c34a4ffef9a6579eaab7ddbf175c3f8db68ddab345c6
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      commit: ${{ steps.version.outputs.commit }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      checksum: ${{ steps.install.outputs.checksum }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare Debian 12
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends python3-venv bubblewrap systemd util-linux
+      - name: Verify the checkout and release version
+        id: version
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          commit=$(git rev-parse --verify HEAD)
+          test "$commit" = "$(git rev-parse --verify "$GITHUB_SHA^{commit}")"
+          tag=v$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF_NAME != "$tag" ]]; then
+            echo "::error::Expected tag $tag for this workspace"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - name: Prepare asset compression
+        run: |
+          python3 -m venv /opt/forge-python
+          /opt/forge-python/bin/pip install --only-binary=:all: --require-hashes -r /dev/stdin <<'EOF'
+          brotli==1.2.1 --hash=sha256:6b3c3d5794212a54434b4856f808f7bdf7ad48eacadaadb5b2346fc9a639365a
+          zopfli==0.4.3 --hash=sha256:769875152d0625c46707bcca57d4b2233fe653482067acd55fbf6ec525cb9bdc
+          EOF
+          echo /opt/forge-python/bin >> "$GITHUB_PATH"
+      - name: Prepare WebAssembly tools
+        run: |
+          rustup target add wasm32-unknown-unknown
+          version=$(python3 -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("Cargo.lock","rb"))["package"] if p["name"]=="wasm-bindgen"))')
+          cargo install --locked wasm-bindgen-cli --version "=$version"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 \
+            https://github.com/WebAssembly/binaryen/releases/download/version_120/binaryen-version_120-x86_64-linux.tar.gz -o /tmp/binaryen.tar.gz
+          echo 'ddb097af51d1bdb17300d986b0de7d97422f1933dedb4c9eda3510e0bf4076cc  /tmp/binaryen.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/binaryen.tar.gz -C /opt
+          echo /opt/binaryen-version_120/bin >> "$GITHUB_PATH"
+      - name: Build and verify the release
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          bash scripts/build.sh
+          python3 -B scripts/release_test.py --distribution
+          bash scripts/package.sh "$TAG"
+      - name: Test installation on Debian 12
+        id: install
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          cd target/dist
+          name=forge-$TAG-linux-x86_64-gnu
+          checksum=$(sha256sum "$name.tar.gz")
+          printf '%s\n' "$checksum" | cmp - "$name.tar.gz.sha256"
+          echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
+          tar -xzf "$name.tar.gz"
+          cd "$name"
+          python3 -I -B scripts/install_test.py --disposable-container
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
+        with:
+          name: linux-x86_64-gnu-${{ github.run_attempt }}
+          path: |
+            target/dist/forge-${{ steps.version.outputs.tag }}-linux-x86_64-gnu.tar.gz
+            target/dist/forge-${{ steps.version.outputs.tag }}-linux-x86_64-gnu.tar.gz.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  smoke:
+    needs: build
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          merge-multiple: true
+      - name: Test the packaged server and sandbox
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+          CHECKSUM: ${{ needs.build.outputs.checksum }}
+        run: |
+          name=forge-$TAG-linux-x86_64-gnu
+          test "$(sha256sum "$name.tar.gz")" = "$CHECKSUM"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap python3-brotli
+          tar -xzf "$name.tar.gz"
+          cd "$name"
+          FORGE_BROWSER_SERVER=target/release/forge /usr/bin/python3 -B scripts/process_test.py
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    needs: [check, build, smoke]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          merge-multiple: true
+      - name: Verify the tested archive and checksum
+        env:
+          CHECKSUM: ${{ needs.build.outputs.checksum }}
+        run: |
+          archive=forge-$GITHUB_REF_NAME-linux-x86_64-gnu.tar.gz
+          test "$(sha256sum "$archive")" = "$CHECKSUM"
+          printf '%s\n' "$CHECKSUM" | cmp - "$archive.sha256"
+      - name: Publish the verified tag
+        env:
+          COMMIT: ${{ needs.build.outputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive=forge-$GITHUB_REF_NAME-linux-x86_64-gnu.tar.gz
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF" --jq .sha)
+          test "$current" = "$COMMIT"
+          gh release create "$GITHUB_REF_NAME" "$archive" "$archive.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Forge $GITHUB_REF_NAME"

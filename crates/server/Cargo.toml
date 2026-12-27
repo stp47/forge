@@ -1,0 +1,55 @@
+[package]
+name = "forge-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "forge"
+path = "src/main.rs"
+
+[dependencies]
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache", "fallible_uint"] }
+forge-protocol = { path = "../protocol" }
+forge-web = { path = "../web" }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
+tokio = { workspace = true, features = [
+    "rt-multi-thread",
+    "macros",
+    "net",
+    "time",
+    "signal",
+    "sync",
+    "process",
+    "io-util",
+] }
+tokio-util.workspace = true
+futures-util.workspace = true
+bytes.workspace = true
+memchr.workspace = true
+sha2 = "0.11"
+getrandom = "0.4"
+serde.workspace = true
+serde_json.workspace = true
+uuid = { version = "1", features = ["v4", "v7"] }
+reqwest.workspace = true
+rustls.workspace = true
+rustix = { version = "1.1", features = ["fs", "process", "thread", "net"] }
+imara-diff = "0.2"
+ignore = "0.4"
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2"] }
+grep-searcher = "0.1"
+grep-matcher = "0.1"
+grep-regex = "0.1"
+globset = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+base64 = "0.23"
+httpdate = "1"
+tempfile = "3"
+subtle = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

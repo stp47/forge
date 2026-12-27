@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
+  <script id="wasm" data-wasm="/pkg/forge_client_bg.wasm">(() => {
+    const loader = document.currentScript;
+    loader.pending = fetch(loader.dataset.wasm, {priority: "high"}).catch(() => null);
+    const failed = () => {
+      const hint = document.getElementById("boot-hint");
+      if (!hint || hint.hidden) return;
+      hint.classList.add("boot-failed");
+      hint.textContent = /^ru\b/i.test(navigator.language)
+        ? "Не удалось загрузить Forge. Обновите страницу."
+        : "Forge could not load. Reload the page.";
+    };
+    const error = event => {
+      if (event.target.type === "module") {
+        if (document.body) failed();
+        else document.addEventListener("DOMContentLoaded", failed, {once: true});
+      }
+    };
+    const timer = setTimeout(failed, 30000);
+    addEventListener("error", error, true);
+    loader.done = () => {
+      clearTimeout(timer);
+      removeEventListener("error", error, true);
+      loader.remove();
+    };
+  })()</script>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/boot.js" fetchpriority="high"></script>
+  <link rel="modulepreload" href="/pkg/forge_client.js">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#111414">
+  <title>Forge</title>
+</head>
+<body>
+  <div id="boot-hint" class="boot-hint" role="status">Loading Forge…</div>
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <img class="brand" src="/favicon.svg" width="56" height="56" alt="">
+      <h1>Sign in to Forge</h1>
+      <label for="token">Access token</label>
+      <input id="token" type="password" aria-describedby="login-err" autocomplete="current-password" placeholder="••••••••" required>
+      <button type="submit" class="btn-primary">Sign in</button>
+      <p id="login-err" class="error-text" role="alert"></p>
+    </form>
+  </div>
+
+  <div id="app" class="app" hidden>
+    <header id="topbar" class="topbar">
+      <div id="tb-left" class="tb-left" hidden>
+        <button id="drawer-btn" class="tb-logo" type="button" aria-label="Projects and sessions" aria-expanded="false" aria-controls="drawer" aria-haspopup="dialog">
+          <svg viewBox="0 0 32 32" width="36" height="36" aria-hidden="true">
+            <path d="M8 8h18l-3 4H8zm0 6h13l-3 4H8zm0 6h8l-3 4H8z" fill="currentColor"/>
+          </svg>
+        </button>
+        <button id="files-btn" class="tb-mid" type="button" aria-label="Project files" aria-haspopup="dialog" aria-controls="drawer" aria-expanded="false">
+          <span id="project-name" class="tb-project">—</span>
+          <span id="session-title" class="tb-session"></span>
+        </button>
+      </div>
+    </header>
+
+    <main class="conversation">
+      <div id="messages" tabindex="0" aria-label="Session history">
+        <div id="transcript" role="log" aria-live="polite" aria-relevant="additions"></div>
+      </div>
+      <div class="welcome">
+        <img class="brand" src="/favicon.svg" width="64" height="64" alt="">
+        <h1>Forge</h1>
+        <p>Choose a project or create one to get started.</p>
+        <button type="button" id="open-projects" class="btn-primary" aria-expanded="false" aria-controls="drawer" aria-haspopup="dialog">Open projects</button>
+      </div>
+      <p class="empty-hint"><span>Describe a task or type <kbd>/</kbd> for commands</span></p>
+      <button id="jump" class="icon-btn" type="button" aria-label="Jump to latest message" hidden>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4v15m-7-7 7 7 7-7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </main>
+
+    <div id="input-wrap" class="input-wrap">
+      <div class="activity">
+        <span id="phase-status" role="status" aria-live="polite"></span>
+        <span id="usage" hidden></span>
+      </div>
+      <div id="perm-bar" class="perm" role="alertdialog" aria-labelledby="perm-title" tabindex="-1" hidden>
+        <div id="perm-title" class="perm-title"></div>
+        <div id="perm-opts" class="perm-opts"></div>
+      </div>
+      <div id="attach-row"></div>
+      <div id="slash-palette" class="palette" role="group" aria-label="Commands" hidden></div>
+      <form id="input-form">
+          <button id="attach-btn" class="icon-btn" type="button" aria-label="Attach file">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <textarea id="input" rows="1" autocomplete="off" placeholder="Message" aria-label="Message" aria-controls="slash-palette"></textarea>
+          <button type="button" id="send-btn" class="cbtn send idle" aria-label="Send">
+            <svg class="i-send" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M12 19V5M6 11l6-6 6 6" stroke="currentColor" stroke-width="2" fill="none"
+                    stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <svg class="i-stop" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+              <rect x="6" y="6" width="12" height="12" rx="3.75" fill="currentColor"/>
+            </svg>
+          </button>
+      </form>
+      <input id="attach-input" type="file" multiple hidden>
+    </div>
+  </div>
+
+  <div id="scrim" class="scrim" hidden></div>
+  <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" tabindex="-1" inert hidden>
+    <div id="projects-panel" class="drawer-inner">
+      <div class="drawer-head">
+        <h2 id="drawer-title">Projects</h2>
+        <button id="drawer-close" class="icon-btn" type="button" aria-label="Close menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M6 18L18 6"/></svg>
+        </button>
+      </div>
+      <section>
+        <form id="new-project-form">
+          <input id="new-project" aria-label="Project name" aria-describedby="drawer-error" placeholder="New project" autocomplete="off" required maxlength="64"
+                 autocapitalize="none" autocorrect="off" spellcheck="false"
+                 pattern="[a-z0-9][a-z0-9_\-]{0,63}">
+          <button id="new-project-add" class="row-btn" type="button" aria-label="Create project"></button>
+        </form>
+        <p id="drawer-error" class="error-text" role="alert"></p>
+        <div id="projects" class="rows"></div>
+      </section>
+      <section>
+        <h2>Recent sessions</h2>
+        <div id="sessions" class="rows"></div>
+      </section>
+      <footer class="drawer-foot">
+        <button id="logout-btn" type="button" class="link">Sign out</button>
+        <span id="version" class="ver"></span>
+      </footer>
+    </div>
+    <div id="files-panel" class="drawer-inner" hidden>
+      <div class="drawer-head">
+        <h2 id="files-title">Files</h2>
+        <button id="files-hidden" class="icon-btn" type="button" aria-label="Show hidden files" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12C4.1 7.8 7.5 5.5 12 5.5S19.9 7.8 22 12C19.9 16.2 16.5 18.5 12 18.5S4.1 16.2 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M4 4L20 20"/></svg>
+        </button>
+        <button id="files-refresh" class="icon-btn" type="button" aria-label="Refresh">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5V11H14M20 11A8 8 0 1 0 19 16"/></svg>
+        </button>
+        <button id="files-close" class="icon-btn" type="button" aria-label="Close menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M6 18L18 6"/></svg>
+        </button>
+      </div>
+      <div class="files-nav">
+        <button id="files-up" class="icon-btn" type="button" aria-label="Parent directory" hidden></button>
+        <bdi id="files-path" dir="ltr"></bdi>
+        <button id="files-zip" type="button" aria-controls="zip-options" aria-expanded="false" aria-label="Download folder as ZIP">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3V15M7 10L12 15L17 10M4 16V20H20V16"/></svg>ZIP
+        </button>
+      </div>
+      <div id="zip-options" hidden>
+        <a id="zip-source" download target="_blank" rel="noopener">
+          <strong>Source files</strong><span>Excludes .git and files ignored by .gitignore. Includes other hidden files.</span>
+        </a>
+        <a id="zip-full" download target="_blank" rel="noopener">
+          <strong>Full directory</strong><span>Includes hidden and ignored files. May contain secrets and build caches.</span>
+        </a>
+      </div>
+      <div id="files-scroll">
+        <div id="files-list"></div>
+        <p id="files-status" role="status"></p>
+        <button id="files-more" class="link" type="button" hidden>Load more</button>
+      </div>
+    </div>
+  </aside>
+
+</body>
+</html>

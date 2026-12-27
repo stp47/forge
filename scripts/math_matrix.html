@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · MathML matrix</title>
+<style>
+:root { color-scheme:dark; font:15px/1.45 system-ui,sans-serif; color:#e6ebe7; background:#111414 }
+body { margin:auto; max-width:1420px; padding:16px }
+h1 { margin:0; font-size:24px; font-weight:550 }
+p,small { color:#b3beb7 }
+nav,.tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+nav { position:sticky; top:0; padding:12px 0; background:#111414; z-index:1 }
+input,select,button,a { font:inherit; border:0; border-radius:12px; background:#232b28; padding:8px 12px; color:inherit }
+input { flex:1; min-width:140px }
+button,a { color:#97edbd; cursor:pointer; text-decoration:none }
+button:disabled { opacity:.4; cursor:default }
+section { border-top:1px solid #35403a; display:grid; grid-template-columns:minmax(200px,1fr) repeat(var(--count),300px); padding:14px 0; gap:8px }
+code { display:block; font-size:16px; overflow-wrap:anywhere; margin:12px 0 }
+article { text-align:center; min-width:0 }
+b { color:#97edbd; font-weight:500; font-size:14px }
+figure { margin:0 auto; max-width:100%; overflow:hidden }
+.warn { color:#ffcf89 }
+.error { color:#ffb4ab }
+@media(max-width:1180px){section{display:flex;flex-wrap:wrap;justify-content:center}header{width:100%}article{width:300px}nav{position:static}}
+</style>
+<h1>Forge · MathML matrix</h1>
+<p>Inline and display output from the WASM client with <span id="font"></span>. Each image links to the full sheet. Observations flag cases for review. A pixel difference alone cannot establish correctness.</p>
+<div class="tools">
+<input type="search" aria-label="Filter by LaTeX or observation" placeholder="Search LaTeX or observations">
+<select id="group" aria-label="Group"><option value="">All groups</option></select>
+<select id="mode" aria-label="Mode"><option value="">Both modes</option><option>inline</option><option>block</option></select>
+<select id="filter" aria-label="Status"><option value="">All results</option><option value="errors">Failures</option><option value="notes">Observations</option><option value="diff">Engine differences</option></select>
+<a href="matrix.csv">CSV</a>
+</div>
+<nav><button id="prev">Previous</button><button id="next">Next</button><span id="status"></span></nav>
+<main></main>
+<script>
+const {rows,versions,font} = __REPORT__;
+const q = s => document.querySelector(s);
+q("#font").textContent=font.split("/").pop();
+const groups = q("#group"), search = q("input"), mode = q("#mode"), filter = q("#filter");
+const pageSize = 10;
+let start = 0;
+for (const name of [...new Set(rows.map(r => r.group))].sort()) groups.add(new Option(name,name));
+document.body.style.setProperty("--count",Object.keys(versions).length);
+function node(parent,tag,text="",cls="") {
+  const el=document.createElement(tag);
+  el.textContent=text;
+  el.className=cls;
+  parent.append(el);
+  return el;
+}
+function draw() {
+  const term=search.value.trim();
+  const matches=rows.filter(r=>{
+    if ((groups.value && r.group!==groups.value) || (mode.value && r.mode!==mode.value)) return false;
+    const flags=r.results.map(v=>v.errors.concat(v.notes).join(", "));
+    if (term && ![r.tex,...flags].some(s=>s.includes(term))) return false;
+    if (filter.value==="diff") return new Set(flags).size>1;
+    return !filter.value || r.results.some(v=>v[filter.value].length);
+  });
+  const end=Math.min(start+pageSize,matches.length);
+  q("#status").textContent=matches.length ? (start+1)+"–"+end+" of "+matches.length : "No results";
+  q("#prev").disabled=!start;
+  q("#next").disabled=end>=matches.length;
+  const root=q("main");
+  root.replaceChildren();
+  for (const r of matches.slice(start,end)) {
+    const row=node(root,"section"), label=node(row,"header");
+    node(label,"small",r.group+"  ·  "+r.mode);
+    node(label,"code",r.tex);
+    if (r.control) node(label,"small","Control  "+r.control);
+    for (const [i,v] of r.results.entries()) {
+      const col=node(row,"article");
+      node(col,"b",Object.values(versions)[i]);
+      const link=node(col,"a");
+      link.style.cssText="display:block;padding:0;background:transparent";
+      link.href=v.key+".png";
+      link.setAttribute("aria-label","Open full sheet for "+v.key);
+      const [x,y,a,b]=r.box;
+      node(link,"figure").style.cssText="width:"+(a-x)/2+"px;height:"+(b-y)/2+"px;background:url("+v.key+".png) -"+x/2+"px -"+y/2+"px / 1000px auto no-repeat";
+      if (v.errors.length) node(col,"div",v.errors.join(", "),"error");
+      if (v.notes.length) node(col,"div",v.notes.join(", "),"warn");
+      if (v.pixels!==null) {
+        const control=node(col,"a",v.pixels+" changed pixels");
+        control.href=v.key+"-controls.png";
+        control.style.cssText="display:inline-block;font-size:13px;padding:3px 8px";
+      }
+    }
+  }
+}
+for (const el of [groups,search,mode,filter]) el.oninput=()=>{start=0;draw()};
+for (const [id,by] of [["#prev",-1],["#next",1]]) q(id).onclick=()=>{start+=by*pageSize;draw();scrollTo(0,0)};
+draw();
+</script>
+</html>

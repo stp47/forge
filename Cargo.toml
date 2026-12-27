@@ -1,0 +1,42 @@
+[workspace]
+resolver = "3"
+members = ["crates/protocol", "crates/server", "crates/client", "crates/web", "crates/documents"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+tokio = { version = "1.54", default-features = false }
+bytes = "1.12"
+memchr = "2.8"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "stream", "gzip", "zstd", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+wasm-bindgen = "=0.2.127"
+
+[profile.dev]
+opt-level = 1
+debug = 1
+
+[profile.wasm-dev]
+inherits = "dev"
+debug = 0
+strip = "debuginfo"
+panic = "abort"
+
+[profile.wasm-max]
+inherits = "release"
+lto = false
+strip = "debuginfo"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"

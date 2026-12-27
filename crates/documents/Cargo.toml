@@ -1,0 +1,13 @@
+[package]
+name = "forge-documents"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen.workspace = true
+office_oxide = "0.1.17"
+pdf_oxide = "0.3.78"

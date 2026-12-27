@@ -1,0 +1,14 @@
+[package]
+edition = "2021"
+rust-version = "1.74.1"
+name = "pulldown-latex"
+version = "0.8.0"
+authors = ["Charles Edward Gagnon"]
+publish = false
+description = "Forge's streaming LaTeX parser and MathML writer"
+readme = "README.md"
+license = "MIT"
+
+[dependencies.bumpalo]
+version = "3.16"
+features = ["collections"]
