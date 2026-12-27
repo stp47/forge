@@ -9,3 +9,5 @@
 *.docx binary
 *.xlsx binary
 *.pptx binary
+
+scripts/** -linguist-detectable
